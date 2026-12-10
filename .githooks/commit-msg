@@ -1,0 +1,39 @@
+#!/usr/bin/env sh
+set -eu
+
+MSG_FILE="${1:-}"
+if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
+  echo "commit-msg hook: missing commit message file" >&2
+  exit 1
+fi
+
+HEADER="$(head -n 1 "$MSG_FILE" | tr -d '\r')"
+
+# Allow git-generated merge, revert, fixup, and squash commits.
+case "$HEADER" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*)
+    exit 0
+    ;;
+esac
+
+# Enforce strict Conventional Commits: type(optional-scope): lowercase imperative summary
+if ! printf '%s\n' "$HEADER" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9][a-z0-9._/-]*\))?!?: [a-z0-9].+$'; then
+  cat >&2 <<EOF
+Invalid commit message header:
+  $HEADER
+
+Expected Conventional Commit format:
+  type(scope): lowercase imperative summary
+  type: lowercase imperative summary
+
+Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
+Example: chore(lint): add biome and security pre-commit hooks
+EOF
+  exit 1
+fi
+
+# Reject co-author trailers.
+if grep -Eiq '^co-authored-by:' "$MSG_FILE"; then
+  echo "Commit message must not include Co-authored-by trailers." >&2
+  exit 1
+fi
